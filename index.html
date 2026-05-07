@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Internet Backbone Congestion & Traffic Management</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&family=Orbitron:wght@400;700;900&display=swap');
+
+:root {
+  --bg:#030810; --panel:#060f1e; --border:#0a2040;
+  --accent:#00d4ff; --accent2:#00ff88; --warn:#ffaa00; --danger:#ff3355;
+  --text:#c8e0ff; --muted:#3a6080;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:'Rajdhani',sans-serif;min-height:100vh;overflow:hidden;}
+
+.scanline{position:fixed;top:0;left:0;right:0;height:2px;background:linear-gradient(transparent,rgba(0,212,255,0.05),transparent);animation:scan 7s linear infinite;pointer-events:none;z-index:9999;}
+@keyframes scan{0%{transform:translateY(-10px)}100%{transform:translateY(100vh)}}
+
+/* ── TICKER ── */
+.ticker-wrap{background:rgba(255,51,85,0.08);border-bottom:1px solid rgba(255,51,85,0.25);overflow:hidden;height:22px;display:flex;align-items:center;}
+.ticker-label{font-family:'Orbitron',monospace;font-size:7px;letter-spacing:2px;color:var(--danger);padding:0 10px;white-space:nowrap;border-right:1px solid rgba(255,51,85,0.3);height:100%;display:flex;align-items:center;}
+.ticker-track{flex:1;overflow:hidden;position:relative;}
+.ticker-inner{display:flex;gap:40px;font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--warn);white-space:nowrap;animation:ticker 18s linear infinite;}
+@keyframes ticker{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+.ticker-item{display:flex;align-items:center;gap:6px;}
+.ticker-dot{width:5px;height:5px;border-radius:50%;background:var(--danger);animation:pulse 1s infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.ticker-ok{color:var(--accent2);}
+
+header{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;background:rgba(6,15,30,0.97);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100;}
+.logo{font-family:'Orbitron',monospace;font-size:12px;font-weight:700;color:var(--accent);letter-spacing:2px;line-height:1.5;}
+.logo span{color:var(--accent2);}
+.hbadges{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.badge{font-family:'Share Tech Mono',monospace;font-size:9px;padding:3px 7px;border:1px solid var(--muted);color:var(--muted);letter-spacing:1px;white-space:nowrap;}
+.badge.lit{border-color:var(--accent);color:var(--accent);}
+
+.app{display:grid;grid-template-columns:210px 1fr 272px;height:calc(100vh - 72px);}
+
+/* SIDEBAR */
+.sidebar{background:var(--panel);border-right:1px solid var(--border);padding:13px 11px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;}
+.sec{font-family:'Orbitron',monospace;font-size:8px;letter-spacing:3px;color:var(--accent);padding-bottom:5px;border-bottom:1px solid var(--border);margin-bottom:4px;}
+.algo-btn{display:flex;flex-direction:column;padding:8px 10px;background:rgba(0,212,255,0.02);border:1px solid var(--border);border-left:3px solid transparent;cursor:pointer;transition:all .18s;text-align:left;gap:1px;width:100%;}
+.algo-btn:hover{border-color:var(--accent);background:rgba(0,212,255,0.07);}
+.algo-btn.active{border-left-color:var(--accent);background:rgba(0,212,255,0.1);}
+.algo-btn .an{font-family:'Orbitron',monospace;font-size:8px;color:var(--accent);letter-spacing:1px;}
+.algo-btn .al{font-size:12px;font-weight:700;color:var(--text);}
+.algo-btn .ac{font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--muted);}
+.ctrl{display:flex;flex-direction:column;gap:3px;}
+.ctrl label{font-size:9px;color:var(--muted);letter-spacing:1px;font-family:'Share Tech Mono',monospace;}
+input[type=range]{width:100%;accent-color:var(--accent);height:3px;}
+.cval{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--accent);text-align:right;}
+.btn{width:100%;padding:8px;font-family:'Orbitron',monospace;font-size:9px;letter-spacing:2px;font-weight:700;background:transparent;border:1px solid var(--accent);color:var(--accent);cursor:pointer;transition:all .18s;text-transform:uppercase;}
+.btn:hover{background:rgba(0,212,255,0.13);box-shadow:0 0 16px rgba(0,212,255,0.22);}
+.btn.g{border-color:var(--accent2);color:var(--accent2);}
+.btn.g:hover{background:rgba(0,255,136,0.08);}
+.btn.r{border-color:var(--danger);color:var(--danger);}
+.btn.r:hover{background:rgba(255,51,85,0.08);}
+.btn.w{border-color:var(--warn);color:var(--warn);}
+.btn.w:hover{background:rgba(255,170,0,0.08);}
+.btn.y{border-color:#cc88ff;color:#cc88ff;}
+.btn.y:hover{background:rgba(204,136,255,0.08);}
+
+/* CANVAS */
+.canvas-wrap{position:relative;overflow:hidden;background:var(--bg);}
+canvas{display:block;width:100%;height:100%;}
+.hud{position:absolute;top:13px;left:13px;display:flex;gap:5px;flex-direction:column;pointer-events:none;}
+.chip{font-family:'Share Tech Mono',monospace;font-size:9px;padding:4px 8px;background:rgba(3,8,16,0.88);border:1px solid var(--border);color:var(--accent);letter-spacing:1px;}
+.chip.warn{color:var(--danger);border-color:rgba(255,51,85,0.4);}
+.algo-bar{position:absolute;bottom:13px;left:50%;transform:translateX(-50%);font-family:'Orbitron',monospace;font-size:10px;letter-spacing:3px;color:var(--accent);padding:7px 16px;background:rgba(3,8,16,0.92);border:1px solid var(--accent);white-space:nowrap;opacity:0;transition:opacity .3s;pointer-events:none;}
+.algo-bar.show{opacity:1;}
+
+/* step-through panel */
+.step-panel{position:absolute;bottom:13px;right:13px;background:rgba(3,8,16,0.92);border:1px solid var(--border);padding:9px 13px;font-family:'Share Tech Mono',monospace;font-size:9px;display:none;min-width:200px;}
+.step-panel.show{display:block;}
+.step-title{font-family:'Orbitron',monospace;font-size:8px;color:#cc88ff;letter-spacing:2px;margin-bottom:7px;}
+.step-info{color:var(--text);line-height:1.8;margin-bottom:7px;}
+.step-btns{display:flex;gap:6px;}
+.sbtn{flex:1;padding:5px;font-family:'Orbitron',monospace;font-size:8px;background:transparent;border:1px solid var(--border);color:var(--muted);cursor:pointer;letter-spacing:1px;transition:all .15s;}
+.sbtn:hover{border-color:#cc88ff;color:#cc88ff;}
+.sbtn.active{border-color:#cc88ff;color:#cc88ff;background:rgba(204,136,255,0.08);}
+
+/* network summary overlay */
+.net-summary{position:absolute;top:13px;right:13px;background:rgba(3,8,16,0.88);border:1px solid var(--border);padding:9px 13px;font-family:'Share Tech Mono',monospace;font-size:9px;line-height:1.95;pointer-events:none;}
+.ns-title{font-family:'Orbitron',monospace;font-size:8px;color:var(--accent);letter-spacing:2px;margin-bottom:4px;}
+.ns-row{display:flex;justify-content:space-between;gap:18px;}
+.ns-row span:last-child{color:var(--accent2);}
+
+/* RIGHT PANEL */
+.rp{background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
+.tabs{display:flex;border-bottom:1px solid var(--border);}
+.tab{flex:1;padding:9px 2px;font-family:'Orbitron',monospace;font-size:7px;letter-spacing:1px;text-align:center;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;transition:all .18s;}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+.tc{flex:1;overflow-y:auto;padding:11px;display:none;}
+.tc.active{display:block;}
+
+/* FLOW CARDS */
+.fc{padding:9px;margin-bottom:7px;background:rgba(0,0,0,0.3);border:1px solid var(--border);border-left:3px solid transparent;transition:border-color .3s,background .3s;}
+.fc.p1{border-left-color:var(--danger);}
+.fc.p2{border-left-color:var(--warn);}
+.fc.p3{border-left-color:var(--muted);}
+.fc.highlighted{background:rgba(0,212,255,0.06);}
+.fc-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;}
+.fid{font-family:'Orbitron',monospace;font-size:8px;color:var(--accent);}
+.ftype{font-size:9px;font-weight:700;padding:2px 5px;border:1px solid currentColor;text-transform:uppercase;letter-spacing:1px;}
+.ftype.voip{color:var(--danger);}.ftype.video{color:var(--warn);}.ftype.data{color:var(--muted);}
+.fpath{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text);margin-bottom:5px;}
+.bbar{height:4px;background:var(--border);border-radius:2px;overflow:hidden;}
+.bfill{height:100%;border-radius:2px;transition:width .5s;}
+.blabel{display:flex;justify-content:space-between;margin-top:3px;font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--muted);}
+.fstatus{font-family:'Share Tech Mono',monospace;font-size:8px;margin-top:4px;padding:2px 6px;display:inline-block;}
+.fstatus.ok{color:var(--accent2);border:1px solid rgba(0,255,136,.3);}
+.fstatus.warn{color:var(--warn);border:1px solid rgba(255,170,0,.3);}
+.fstatus.err{color:var(--danger);border:1px solid rgba(255,51,85,.3);}
+
+/* ASCII link bars */
+.ascii-row{font-family:'Share Tech Mono',monospace;font-size:8px;display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid rgba(10,32,64,0.4);}
+.ascii-name{color:var(--accent);min-width:58px;font-size:8px;}
+.ascii-bar{flex:1;letter-spacing:-1px;font-size:9px;}
+.ascii-pct{min-width:34px;text-align:right;font-size:8px;}
+.ascii-sub{font-family:'Share Tech Mono',monospace;font-size:7.5px;color:var(--muted);padding:0 0 4px 64px;}
+
+/* COMPARISON TABLE */
+.cmp-table{width:100%;border-collapse:collapse;font-family:'Share Tech Mono',monospace;font-size:9px;margin-top:8px;}
+.cmp-table th{color:var(--accent);text-align:left;padding:5px 6px;border-bottom:1px solid var(--border);font-size:7.5px;letter-spacing:1px;}
+.cmp-table td{padding:5px 6px;border-bottom:1px solid rgba(10,32,64,0.4);vertical-align:middle;}
+.cmp-table tr:hover td{background:rgba(0,212,255,0.04);}
+.cmp-best{color:var(--accent2);font-weight:700;}
+.obs-box{margin-top:10px;padding:10px;background:rgba(0,0,0,0.3);border:1px solid var(--border);font-family:'Share Tech Mono',monospace;font-size:8.5px;line-height:1.95;color:var(--muted);}
+.obs-box span{color:var(--accent);}
+.winner-bar{height:3px;border-radius:2px;margin-top:3px;transition:width .5s;}
+
+/* TERMINAL panel */
+.term-wrap{background:#010508;border:1px solid var(--border);padding:0;font-family:'Share Tech Mono',monospace;font-size:9px;line-height:1.7;display:flex;flex-direction:column;height:100%;}
+.term-header{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--border);background:rgba(0,212,255,0.03);}
+.term-dot{width:8px;height:8px;border-radius:50%;}
+.term-title{font-family:'Orbitron',monospace;font-size:8px;color:var(--muted);letter-spacing:2px;margin-left:4px;}
+.term-body{flex:1;overflow-y:auto;padding:10px;white-space:pre-wrap;word-break:break-all;}
+.term-line{display:flex;gap:8px;line-height:1.8;}
+.t-prompt{color:var(--accent);}
+.t-cmd{color:var(--accent2);}
+.t-out{color:var(--text);}
+.t-warn{color:var(--warn);}
+.t-err{color:var(--danger);}
+.t-ok{color:var(--accent2);}
+.t-muted{color:var(--muted);}
+.t-sep{color:var(--border);letter-spacing:-1px;}
+
+/* STATS */
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:10px;}
+.sbox{padding:10px;background:rgba(0,0,0,0.3);border:1px solid var(--border);text-align:center;}
+.sval{font-family:'Orbitron',monospace;font-size:19px;font-weight:700;color:var(--accent);line-height:1;}
+.slabel{font-size:8px;color:var(--muted);letter-spacing:1px;margin-top:3px;font-family:'Share Tech Mono',monospace;}
+
+/* LOG */
+.logbox{background:rgba(0,0,0,0.4);border:1px solid var(--border);padding:9px;overflow-y:auto;font-family:'Share Tech Mono',monospace;font-size:9px;line-height:1.9;height:100%;}
+.le{display:flex;gap:7px;}
+.lt{color:var(--muted);}.lok{color:var(--accent2);}.lwarn{color:var(--warn);}.lerr{color:var(--danger);}.linfo{color:var(--accent);}
+
+/* MODAL */
+.modal-bg{position:fixed;inset:0;background:rgba(3,8,16,0.88);z-index:500;display:none;align-items:center;justify-content:center;backdrop-filter:blur(5px);}
+.modal-bg.open{display:flex;}
+.modal{background:var(--panel);border:1px solid var(--accent);padding:22px;width:460px;max-width:95vw;max-height:85vh;overflow-y:auto;}
+.modal-title{font-family:'Orbitron',monospace;font-size:11px;color:var(--accent);letter-spacing:2px;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:9px;}
+.mrow{display:flex;flex-direction:column;gap:4px;margin-bottom:11px;}
+.mrow label{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:1px;}
+.mrow input,.mrow select{background:rgba(0,0,0,0.4);border:1px solid var(--border);color:var(--text);padding:6px 10px;font-family:'Share Tech Mono',monospace;font-size:11px;width:100%;outline:none;}
+.mrow input:focus,.mrow select:focus{border-color:var(--accent);}
+.modal-btns{display:flex;gap:8px;margin-top:14px;}
+.modal-btns .btn{flex:1;}
+.litem{font-family:'Share Tech Mono',monospace;font-size:9px;padding:4px 8px;background:rgba(0,212,255,0.04);border:1px solid var(--border);color:var(--text);display:flex;justify-content:space-between;margin-bottom:3px;}
+.litem span{color:var(--muted);}
+.mx2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+
+/* burst flash */
+@keyframes burstFlash{0%{opacity:1}100%{opacity:0;transform:scale(1.8);}}
+.burst-ring{position:absolute;border-radius:50%;border:2px solid var(--warn);pointer-events:none;animation:burstFlash .6s ease-out forwards;}
+
+::-webkit-scrollbar{width:3px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+</style>
+</head>
+<body>
+<div class="scanline"></div>
+
+<!-- CONGESTION TICKER -->
+<div class="ticker-wrap" id="tickerWrap">
+  <div class="ticker-label">⚠ NETWORK STATUS</div>
+  <div class="ticker-track">
+    <div class="ticker-inner" id="tickerInner">
+      <span class="ticker-item ticker-ok">● ALL LINKS NOMINAL</span>
+      <span class="ticker-item ticker-ok">● SYSTEM READY</span>
+      <span class="ticker-item ticker-ok">● ALL LINKS NOMINAL</span>
+      <span class="ticker-item ticker-ok">● SYSTEM READY</span>
+    </div>
+  </div>
+</div>
+
+<header>
+  <div class="logo">
+    INTERNET BACKBONE <span>CONGESTION</span> &amp; TRAFFIC MGMT<br>
+
+  </div>
+  <div class="hbadges"></div>
+</header>
+
+<div class="app">
+
+<!-- LEFT SIDEBAR -->
+<aside class="sidebar">
+  <div>
+    <div class="sec">Algorithms</div>
+    <div style="display:flex;flex-direction:column;gap:5px;">
+      <button class="algo-btn active" onclick="setAlgo('dijkstra',this)">
+        <span class="an">ALG-01</span><span class="al">Dijkstra</span><span class="ac">O((V+E) log V)</span>
+      </button>
+      <button class="algo-btn" onclick="setAlgo('greedy',this)">
+        <span class="an">ALG-02</span><span class="al">Greedy Priority</span><span class="ac">O(F log F)</span>
+      </button>
+      <button class="algo-btn" onclick="setAlgo('maxflow',this)">
+        <span class="an">ALG-03</span><span class="al">Max Flow</span><span class="ac">O(V · E²)</span>
+      </button>
+      <button class="algo-btn" onclick="setAlgo('dp',this)">
+        <span class="an">ALG-04</span><span class="al">DP Fair Alloc</span><span class="ac">O(F · W)</span>
+      </button>
+      <button class="algo-btn" onclick="setAlgo('backtrack',this)">
+        <span class="an">ALG-05</span><span class="al">Backtracking</span><span class="ac">O(V!) → pruned</span>
+      </button>
+    </div>
+  </div>
+
+  <div>
+    <div class="sec">Simulation</div>
+    <div class="ctrl">
+      <label>TRAFFIC LOAD</label>
+      <input type="range" min="1" max="10" value="5" id="loadSlider"
+             oninput="document.getElementById('loadVal').textContent=this.value*10+'%';rerunSim()">
+      <div class="cval" id="loadVal">50%</div>
+    </div>
+    <div class="ctrl" style="margin-top:7px;">
+      <label>ANIM SPEED</label>
+      <input type="range" min="1" max="5" value="3" id="speedSlider"
+             oninput="document.getElementById('speedVal').textContent=this.value+'x';simSpeed=+this.value">
+      <div class="cval" id="speedVal">3x</div>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:6px;">
+    <button class="btn g" onclick="openCustomModal()">⊕ CUSTOM NETWORK</button>
+    <button class="btn w" onclick="addRandomFlow()">⚡ RANDOM FLOW</button>
+    <button class="btn y" onclick="trafficBurst()">💥 TRAFFIC BURST</button>
+    <button class="btn y" id="stepBtn" onclick="toggleStepMode()">◈ STEP THROUGH</button>
+    <button class="btn" onclick="rerunSim()">▶ RUN SIM</button>
+    <button class="btn r" onclick="resetSim()">⟳ RESET</button>
+  </div>
+
+  <div>
+    <div class="sec">Legend</div>
+    <div style="display:flex;flex-direction:column;gap:5px;font-size:10px;font-family:'Share Tech Mono',monospace;">
+      <div style="display:flex;align-items:center;gap:7px;"><span style="width:9px;height:9px;background:#00d4ff;border-radius:50%;display:inline-block"></span>Active router</div>
+      <div style="display:flex;align-items:center;gap:7px;"><span style="width:9px;height:9px;background:#ff3355;border-radius:50%;display:inline-block"></span>Congested node</div>
+      <div style="display:flex;align-items:center;gap:7px;"><span style="width:14px;height:3px;background:#00ff88;display:inline-block"></span>Active path</div>
+      <div style="display:flex;align-items:center;gap:7px;"><span style="width:14px;height:3px;background:#ff3355;display:inline-block"></span>Congested link</div>
+      <div style="display:flex;align-items:center;gap:7px;"><span style="width:7px;height:7px;background:#ff3355;border-radius:50%;display:inline-block"></span>VoIP packet</div>
+      <div style="display:flex;align-items:center;gap:7px;"><span style="width:7px;height:7px;background:#ffaa00;border-radius:50%;display:inline-block"></span>Video packet</div>
+      <div style="display:flex;align-items:center;gap:7px;"><span style="width:7px;height:7px;background:#3a6080;border-radius:50%;display:inline-block"></span>Data packet</div>
+    </div>
+  </div>
+
+  <div style="margin-top:auto;">
+    <div class="sec">Export</div>
+    <button class="btn" onclick="downloadCpp()" style="font-size:8px;">⬇ DOWNLOAD .CPP</button>
+  </div>
+</aside>
+
+<!-- CANVAS -->
+<main class="canvas-wrap" id="canvasWrap">
+  <canvas id="netCanvas"></canvas>
+
+  <div class="hud">
+    <div class="chip" id="hudAlgo">ALGORITHM: DIJKSTRA</div>
+    <div class="chip" id="hudPackets">PACKETS: 0</div>
+    <div class="chip" id="hudCong">CONGESTED LINKS: 0</div>
+    <div class="chip" id="hudFlows">FLOWS: 6</div>
+  </div>
+
+  <div class="net-summary">
+    <div class="ns-title">NETWORK SUMMARY</div>
+    <div class="ns-row"><span>Routers</span><span id="ns-routers">8</span></div>
+    <div class="ns-row"><span>Links</span><span id="ns-links">11</span></div>
+    <div class="ns-row"><span>Flows</span><span id="ns-fcount">6</span></div>
+    <div class="ns-row"><span>VoIP (P1)</span><span id="ns-voip">2</span></div>
+    <div class="ns-row"><span>Video (P2)</span><span id="ns-video">2</span></div>
+    <div class="ns-row"><span>Data (P3)</span><span id="ns-data">2</span></div>
+    <div class="ns-row"><span>Max Flow R0↔Rn</span><span id="ns-mf">—</span></div>
+  </div>
+
+  <!-- Step-through panel -->
+  <div class="step-panel" id="stepPanel">
+    <div class="step-title">◈ STEP-THROUGH MODE</div>
+    <div class="step-info" id="stepInfo">Press NEXT to begin stepping through flow routing one by one.</div>
+    <div class="step-btns">
+      <button class="sbtn" onclick="stepPrev()">◀ PREV</button>
+      <button class="sbtn active" onclick="stepNext()">NEXT ▶</button>
+      <button class="sbtn" onclick="toggleStepMode()">✕ EXIT</button>
+    </div>
+  </div>
+
+  <div class="algo-bar" id="algoBar">RUNNING DIJKSTRA...</div>
+</main>
+
+<!-- RIGHT PANEL -->
+<aside class="rp">
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('flows',this)">FLOWS</div>
+    <div class="tab" onclick="switchTab('links',this)">LINKS</div>
+    <div class="tab" onclick="switchTab('compare',this)">COMPARE</div>
+    <div class="tab" onclick="switchTab('stats',this)">STATS</div>
+    <div class="tab" onclick="switchTab('terminal',this)">TERMINAL</div>
+    <div class="tab" onclick="switchTab('log',this)">LOG</div>
+  </div>
+  <div class="tc active" id="tab-flows"></div>
+  <div class="tc" id="tab-links"></div>
+  <div class="tc" id="tab-compare"></div>
+  <div class="tc" id="tab-stats"></div>
+  <div class="tc" id="tab-terminal" style="padding:0;display:none;"></div>
+  <div class="tc" id="tab-log" style="padding:0;">
+    <div class="logbox" id="logBox"></div>
+  </div>
+</aside>
+
+</div>
+
+<!-- CUSTOM NETWORK MODAL -->
+<div class="modal-bg" id="customModal">
+  <div class="modal">
+    <div class="modal-title">⊕ BUILD CUSTOM NETWORK</div>
+    <div class="mrow">
+      <label>NUMBER OF ROUTERS (2–12)</label>
+      <input type="number" id="m-routers" min="2" max="12" value="6">
+    </div>
+    <div style="font-family:'Orbitron',monospace;font-size:9px;color:var(--accent);margin-bottom:8px;letter-spacing:2px;">ADD LINKS</div>
+    <div class="mx2">
+      <div class="mrow"><label>FROM (R0–Rn)</label><input type="number" id="m-from" min="0" value="0"></div>
+      <div class="mrow"><label>TO (R0–Rn)</label><input type="number" id="m-to" min="0" value="1"></div>
+    </div>
+    <div class="mx2">
+      <div class="mrow"><label>BANDWIDTH (Mbps)</label><input type="number" id="m-bw" min="1" max="1000" value="100"></div>
+      <div class="mrow"><label>LATENCY (ms)</label><input type="number" id="m-lat" min="1" max="100" value="5"></div>
+    </div>
+    <button class="btn" onclick="addCustomLink()" style="margin-bottom:10px;">+ ADD LINK</button>
+    <div id="customLinkList"></div>
+    <div style="font-family:'Orbitron',monospace;font-size:9px;color:var(--accent);margin:12px 0 8px;letter-spacing:2px;">ADD TRAFFIC FLOWS</div>
+    <div class="mx2">
+      <div class="mrow"><label>SRC ROUTER</label><input type="number" id="m-fsrc" min="0" value="0"></div>
+      <div class="mrow"><label>DST ROUTER</label><input type="number" id="m-fdst" min="0" value="5"></div>
+    </div>
+    <div class="mx2">
+      <div class="mrow"><label>BANDWIDTH (Mbps)</label><input type="number" id="m-freq" min="1" value="30"></div>
+      <div class="mrow"><label>PRIORITY</label>
+        <select id="m-fpri">
+          <option value="1">1 — High (VoIP)</option>
+          <option value="2" selected>2 — Medium (Video)</option>
+          <option value="3">3 — Low (Data)</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn w" onclick="addCustomFlow()" style="margin-bottom:10px;">+ ADD FLOW</button>
+    <div id="customFlowList" style="font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);display:flex;flex-direction:column;gap:3px;"></div>
+    <div class="modal-btns">
+      <button class="btn g" onclick="applyCustomNetwork()">▶ APPLY NETWORK</button>
+      <button class="btn r" onclick="closeModal()">✕ CANCEL</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════
+const canvas = document.getElementById('netCanvas');
+const ctx = canvas.getContext('2d');
+
+const DEF_NODES = [
+  {id:0,name:'R0',x:.12,y:.5,role:'gw'},
+  {id:1,name:'R1',x:.3,y:.2,role:'core'},
+  {id:2,name:'R2',x:.3,y:.8,role:'core'},
+  {id:3,name:'R3',x:.5,y:.35,role:'core'},
+  {id:4,name:'R4',x:.5,y:.65,role:'core'},
+  {id:5,name:'R5',x:.7,y:.85,role:'edge'},
+  {id:6,name:'R6',x:.75,y:.25,role:'edge'},
+  {id:7,name:'R7',x:.9,y:.5,role:'gw'},
+];
+const DEF_EDGES=[[0,1,100,5],[0,2,80,8],[1,3,60,3],[1,4,90,6],[2,3,70,4],[2,5,50,9],[3,6,100,2],[4,6,80,5],[4,7,60,7],[5,7,70,6],[6,7,90,3]];
+const DEF_FLOWS=[
+  {src:0,dst:7,required:30,priority:1,type:'voip'},
+  {src:0,dst:6,required:50,priority:2,type:'video'},
+  {src:1,dst:7,required:20,priority:1,type:'voip'},
+  {src:2,dst:6,required:40,priority:3,type:'data'},
+  {src:0,dst:5,required:25,priority:2,type:'video'},
+  {src:1,dst:6,required:35,priority:3,type:'data'},
+];
+
+let NODES=DEF_NODES.map(n=>({...n}));
+let edges=[],flows=[],packets=[],logEntries=[];
+let simSpeed=3,currentAlgo='dijkstra';
+const TCOL={voip:'#ff3355',video:'#ffaa00',data:'#3a6080'};
+
+// step-through
+let stepMode=false,stepIdx=0,stepFlowResults=[];
+
+// ── INIT ─────────────────────────────────────
+function initEdges(lf=.5,defs=DEF_EDGES){
+  edges=defs.map(([u,v,bw,lat])=>({u,v,bw,lat,load:Math.floor(bw*lf*(0.2+Math.random()*.6)),highlighted:false}));
+}
+function initFlows(defs=DEF_FLOWS){
+  flows=defs.map((f,i)=>({...f,id:i,allocated:0,path:[]}));
+}
+function edgeFor(u,v){return edges.find(e=>(e.u===u&&e.v===v)||(e.u===v&&e.v===u));}
+function util(e){return e.load/e.bw;}
+function cng(e){return util(e)>0.8;}
+function ucol(u){if(u>.9)return'#ff3355';if(u>.7)return'#ff6622';if(u>.5)return'#ffaa00';return'#00d4ff';}
+function ha(h,a){const r=parseInt(h.slice(1,3),16),g=parseInt(h.slice(3,5),16),b=parseInt(h.slice(5,7),16);return`rgba(${r},${g},${b},${a})`;}
+
+// ── ALGORITHMS ────────────────────────────────
+function dijkstra(src,dst){
+  const n=NODES.length,dist=Array(n).fill(Infinity),prev=Array(n).fill(-1),vis=Array(n).fill(false);
+  dist[src]=0;const pq=[[0,src]];
+  while(pq.length){
+    pq.sort((a,b)=>a[0]-b[0]);const[d,u]=pq.shift();
+    if(vis[u])continue;vis[u]=true;
+    for(const e of edges){
+      let v=-1;if(e.u===u)v=e.v;else if(e.v===u)v=e.u;if(v<0)continue;
+      const w=e.lat+(cng(e)?200:0);
+      if(dist[u]+w<dist[v]){dist[v]=dist[u]+w;prev[v]=u;pq.push([dist[v],v]);}
+    }
+  }
+  const path=[];for(let v=dst;v!==-1;v=prev[v])path.unshift(v);
+  return path[0]===src?path:[];
+}
+
+function edmondsKarp(s,t){
+  const n=NODES.length;
+  const res=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>{const e=edgeFor(i,j);return e?e.bw:0;}));
+  let flow=0;
+  while(true){
+    const par=Array(n).fill(-1);const q=[s];par[s]=s;
+    while(q.length&&par[t]===-1){const u=q.shift();for(let v=0;v<n;v++)if(par[v]===-1&&res[u][v]>0){par[v]=u;q.push(v);}}
+    if(par[t]===-1)break;
+    let bf=Infinity;for(let v=t;v!==s;v=par[v])bf=Math.min(bf,res[par[v]][v]);
+    for(let v=t;v!==s;v=par[v]){res[par[v]][v]-=bf;res[v][par[v]]+=bf;}
+    flow+=bf;
+  }
+  return flow;
+}
+
+function greedySchedule(){
+  const sorted=[...flows].sort((a,b)=>a.priority-b.priority);
+  sorted.forEach(f=>{
+    f.path=dijkstra(f.src,f.dst);if(!f.path.length)return;
+    let av=Infinity;
+    for(let i=0;i<f.path.length-1;i++){const e=edgeFor(f.path[i],f.path[i+1]);if(e)av=Math.min(av,e.bw-e.load);}
+    f.allocated=Math.min(f.required,Math.max(0,av));
+    for(let i=0;i<f.path.length-1;i++){const e=edgeFor(f.path[i],f.path[i+1]);if(e)e.load=Math.min(e.bw,e.load+f.allocated);}
+  });
+}
+
+function dpFairAlloc(W=150){
+  const F=flows.length;if(!F)return;
+  const req=flows.map(f=>f.required),val=flows.map(f=>(4-f.priority)*20+f.required);
+  const dp=Array.from({length:F+1},()=>Array(W+1).fill(0));
+  for(let i=1;i<=F;i++)for(let w=0;w<=W;w++){
+    dp[i][w]=dp[i-1][w];
+    if(req[i-1]<=w)dp[i][w]=Math.max(dp[i][w],dp[i-1][w-req[i-1]]+val[i-1]);
+  }
+  let w=W;
+  for(let i=F;i>=1;i--){
+    if(dp[i][w]!==dp[i-1][w]){flows[i-1].allocated=flows[i-1].required;w-=req[i-1];}
+    else flows[i-1].allocated=0;
+    if(!flows[i-1].path.length)flows[i-1].path=dijkstra(flows[i-1].src,flows[i-1].dst);
+  }
+}
+
+function btRoute(cur,dst,minBW,vis,path,d=0){
+  if(cur===dst)return true;if(d>NODES.length)return false;
+  for(const e of edges){
+    let v=-1;if(e.u===cur)v=e.v;else if(e.v===cur)v=e.u;if(v<0)continue;
+    if(!vis[v]&&e.bw-e.load>=minBW){vis[v]=true;path.push(v);if(btRoute(v,dst,minBW,vis,path,d+1))return true;path.pop();vis[v]=false;}
+  }
+  return false;
+}
+
+// ── SIM RUNNER ───────────────────────────────
+function rerunSim(){
+  const lf=parseInt(document.getElementById('loadSlider').value)/10;
+  const savedDefs=edges.map(e=>([e.u,e.v,e.bw,e.lat]));
+  const savedFlowDefs=flows.map(f=>({src:f.src,dst:f.dst,required:f.required,priority:f.priority,type:f.type}));
+  initEdges(lf,savedDefs.length?savedDefs:DEF_EDGES);
+  initFlows(savedFlowDefs.length?savedFlowDefs:DEF_FLOWS);
+  edges.forEach(e=>e.highlighted=false);packets=[];
+
+  let label='';
+  switch(currentAlgo){
+    case 'dijkstra':
+      flows.forEach(f=>{f.path=dijkstra(f.src,f.dst);f.allocated=f.required;});
+      label='DIJKSTRA: SHORTEST PATH';addLog('[INFO] Dijkstra applied to all flows','info');break;
+    case 'greedy':
+      greedySchedule();label='GREEDY: PRIORITY SCHEDULING';
+      addLog('[INFO] Greedy: VoIP served first, then Video, then Data','ok');break;
+    case 'maxflow':{
+      const mf=edmondsKarp(0,NODES.length-1);
+      flows.forEach(f=>{f.path=dijkstra(f.src,f.dst);f.allocated=f.required;});
+      label=`MAX FLOW R0↔R${NODES.length-1}: ${mf} Mbps`;
+      addLog(`[INFO] Max flow (Edmonds-Karp): ${mf} Mbps R0→R${NODES.length-1}`,'ok');break;}
+    case 'dp':
+      dpFairAlloc(150);label='DP: FAIR BANDWIDTH ALLOCATION';
+      addLog('[INFO] DP knapsack fair allocation applied (budget=150 Mbps)','ok');break;
+    case 'backtrack':
+      flows.forEach(f=>{
+        const vis=Array(NODES.length).fill(false),path=[f.src];vis[f.src]=true;
+        const ok=btRoute(f.src,f.dst,Math.max(1,Math.floor(f.required*.5)),vis,path);
+        f.path=ok?path:dijkstra(f.src,f.dst);f.allocated=ok?f.required:0;
+      });
+      label='BACKTRACKING: CONSTRAINED ROUTING';
+      addLog('[INFO] Backtracking: constrained paths with min-BW guarantee','ok');break;
+  }
+
+  edges.forEach(e=>e.highlighted=false);
+  flows.forEach(f=>{for(let i=0;i<(f.path||[]).length-1;i++){const e=edgeFor(f.path[i],f.path[i+1]);if(e)e.highlighted=true;}});
+
+  const congCount=edges.filter(cng).length;
+  if(congCount)addLog(`[WARNING] ${congCount} congested link(s) detected`,'warn');
+
+  showStatus('▶ '+label);
+  updateTicker();
+  updateNetSummary();
+  updateTerminal();
+  updateUI();
+  if(stepMode)buildStepResults();
+}
+
+function resetSim(){
+  NODES=DEF_NODES.map(n=>({...n}));
+  initEdges(.2,DEF_EDGES);initFlows(DEF_FLOWS);
+  packets=[];edges.forEach(e=>e.highlighted=false);
+  addLog('[INFO] Simulation reset to default 8-router network','info');
+  updateTicker();updateNetSummary();updateTerminal();updateUI();
+}
+
+// ── TRAFFIC BURST ─────────────────────────────
+function trafficBurst(){
+  const types=['voip','video','data'],pris=[1,2,3];
+  const count=3+Math.floor(Math.random()*4);
+  addLog(`[WARNING] TRAFFIC BURST: +${count} random flows injected`,'warn');
+  for(let i=0;i<count;i++){
+    const t=Math.floor(Math.random()*3),n=NODES.length;
+    let src=Math.floor(Math.random()*Math.ceil(n/2));
+    let dst=Math.ceil(n/2)+Math.floor(Math.random()*Math.floor(n/2));
+    if(dst>=n)dst=n-1;if(src===dst)src=0;
+    const req=20+Math.floor(Math.random()*60);
+    flows.push({id:flows.length,src,dst,required:req,priority:pris[t],type:types[t],allocated:0,path:[]});
+  }
+  // flash burst rings on congested-ish nodes
+  NODES.forEach(nd=>{
+    if(Math.random()>.5){
+      const wrap=document.getElementById('canvasWrap');
+      const pos=npos(nd.id);
+      const ring=document.createElement('div');
+      ring.className='burst-ring';
+      const r=20+Math.random()*20;
+      ring.style.cssText=`left:${pos.x-r}px;top:${pos.y-r}px;width:${r*2}px;height:${r*2}px;`;
+      wrap.appendChild(ring);
+      setTimeout(()=>ring.remove(),700);
+    }
+  });
+  rerunSim();
+}
+
+// ── RANDOM FLOW ──────────────────────────────
+function addRandomFlow(){
+  const types=['voip','video','data'],pris=[1,2,3];
+  const t=Math.floor(Math.random()*3),n=NODES.length;
+  let src=Math.floor(Math.random()*Math.ceil(n/2));
+  let dst=Math.ceil(n/2)+Math.floor(Math.random()*Math.floor(n/2));
+  if(dst>=n)dst=n-1;if(src===dst)src=0;
+  const req=10+Math.floor(Math.random()*50);
+  const type=types[t],pri=pris[t];
+  flows.push({id:flows.length,src,dst,required:req,priority:pri,type,allocated:0,path:[]});
+  addLog(`[INFO] Random ${type.toUpperCase()} flow: R${src}→R${dst} (${req} Mbps, P${pri})`,'ok');
+  rerunSim();
+}
+
+// ── STEP-THROUGH ─────────────────────────────
+function toggleStepMode(){
+  stepMode=!stepMode;
+  const panel=document.getElementById('stepPanel');
+  const btn=document.getElementById('stepBtn');
+  if(stepMode){
+    panel.classList.add('show');
+    btn.style.borderColor='#cc88ff';btn.style.color='#cc88ff';
+    addLog('[INFO] Step-through mode ON — routing flows one by one','info');
+    buildStepResults();
+    renderStep(0);
+  } else {
+    panel.classList.remove('show');
+    btn.style.borderColor='';btn.style.color='';
+    // un-dim all
+    flows.forEach(f=>f._dimmed=false);
+    rerunSim();
+  }
+}
+
+function buildStepResults(){
+  // compute all paths fresh for display
+  stepFlowResults=flows.map(f=>{
+    const path=dijkstra(f.src,f.dst);
+    return {...f,stepPath:path};
+  });
+  stepIdx=0;
+}
+
+function renderStep(idx){
+  if(!stepMode||!stepFlowResults.length)return;
+  idx=Math.max(0,Math.min(stepFlowResults.length-1,idx));
+  stepIdx=idx;
+  const f=stepFlowResults[idx];
+  // highlight only this flow's path
+  edges.forEach(e=>e.highlighted=false);
+  for(let i=0;i<(f.stepPath||[]).length-1;i++){
+    const e=edgeFor(f.stepPath[i],f.stepPath[i+1]);
+    if(e)e.highlighted=true;
+  }
+  const pathStr=(f.stepPath||[]).map(id=>'R'+id).join(' → ')||'NO PATH';
+  const typeLabel=f.type==='voip'?'VoIP':f.type==='video'?'Video':'Data';
+  document.getElementById('stepInfo').innerHTML=
+    `<b style="color:var(--accent)">Flow ${idx+1}/${stepFlowResults.length}</b> [${typeLabel} · P${f.priority}]<br>`+
+    `Route: <span style="color:var(--accent2)">${pathStr}</span><br>`+
+    `Req: ${f.required} Mbps`;
+  // highlight the card
+  document.querySelectorAll('.fc').forEach((el,i)=>{
+    el.classList.toggle('highlighted',i===idx);
+  });
+}
+
+function stepNext(){if(stepMode)renderStep(stepIdx+1);}
+function stepPrev(){if(stepMode)renderStep(stepIdx-1);}
+
+// ── PACKETS ──────────────────────────────────
+function spawnPkt(f){if(!f.path||f.path.length<2)return;packets.push({flow:f,pi:0,t:0,color:TCOL[f.type],sz:f.type==='voip'?3:f.type==='video'?5:4});}
+function updatePkts(dt){
+  packets=packets.filter(p=>{p.t+=dt*.35*simSpeed;if(p.t>=1){p.t=0;p.pi++;}return p.pi<p.flow.path.length-1;});
+  if(!stepMode&&Math.random()<.07*simSpeed&&flows.length){const f=flows[Math.floor(Math.random()*flows.length)];if(f.path&&f.path.length>1)spawnPkt(f);}
+}
+
+// ── DRAW ─────────────────────────────────────
+function resize(){canvas.width=canvas.offsetWidth;canvas.height=canvas.offsetHeight;}
+function npos(id){const n=NODES[id];return{x:n.x*canvas.width,y:n.y*canvas.height};}
+function lerp(a,b,t){return{x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='rgba(0,212,255,0.025)';
+  for(let x=0;x<canvas.width;x+=28)for(let y=0;y<canvas.height;y+=28)ctx.fillRect(x,y,1,1);
+
+  edges.forEach(e=>{
+    const a=npos(e.u),b=npos(e.v),u=util(e),cn=cng(e),col=ucol(u);
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+    ctx.strokeStyle=ha(col,cn?.22:.07);ctx.lineWidth=cn?8:4;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+    ctx.strokeStyle=ha(col,cn?.82:.32);ctx.lineWidth=cn?2.5:1.5;
+    if(cn)ctx.setLineDash([6,4]);else ctx.setLineDash([]);
+    ctx.stroke();ctx.setLineDash([]);
+    if(e.highlighted&&!cn){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle='rgba(0,255,136,.75)';ctx.lineWidth=2.5;ctx.stroke();}
+    const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    ctx.fillStyle='rgba(3,8,16,.72)';ctx.fillRect(mid.x-17,mid.y-7,34,13);
+    ctx.fillStyle=col;ctx.font='7px Share Tech Mono';ctx.textAlign='center';
+    ctx.fillText(`${e.load}/${e.bw}`,mid.x,mid.y+3);
+  });
+
+  packets.forEach(p=>{
+    const pa=p.flow.path,a=npos(pa[p.pi]),b=npos(pa[p.pi+1]),pos=lerp(a,b,p.t);
+    ctx.beginPath();ctx.arc(pos.x,pos.y,p.sz+2,0,Math.PI*2);ctx.fillStyle=ha(p.color,.18);ctx.fill();
+    ctx.beginPath();ctx.arc(pos.x,pos.y,p.sz,0,Math.PI*2);ctx.fillStyle=p.color;ctx.fill();
+  });
+
+  NODES.forEach(nd=>{
+    const{x,y}=npos(nd.id);
+    const cn=edges.some(e=>(e.u===nd.id||e.v===nd.id)&&cng(e));
+    const act=flows.some(f=>f.path&&f.path.includes(nd.id));
+    const col=cn?'#ff3355':act?'#00d4ff':'#1a4060';
+    const r=nd.role==='gw'?18:14;
+    ctx.beginPath();ctx.arc(x,y,r+7,0,Math.PI*2);ctx.fillStyle=ha(col,.07);ctx.fill();
+    ctx.beginPath();ctx.arc(x,y,r+2,0,Math.PI*2);ctx.strokeStyle=ha(col,.22);ctx.lineWidth=1;ctx.stroke();
+    const g=ctx.createRadialGradient(x-r*.3,y-r*.3,1,x,y,r);
+    g.addColorStop(0,ha(col,.88));g.addColorStop(1,ha(col,.28));
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+    ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.stroke();
+    ctx.fillStyle='#fff';ctx.font=`bold ${r>14?10:9}px Orbitron`;ctx.textAlign='center';
+    ctx.fillText(nd.name,x,y+3.5);
+    if(cn){ctx.fillStyle='#ff3355';ctx.font='8px Share Tech Mono';ctx.fillText('!',x,y-r-5);}
+  });
+
+  document.getElementById('hudPackets').textContent=`PACKETS: ${packets.length}`;
+  const cc=edges.filter(cng).length;
+  const chip=document.getElementById('hudCong');
+  chip.textContent=`CONGESTED LINKS: ${cc}`;
+  chip.className='chip'+(cc>0?' warn':'');
+  document.getElementById('hudFlows').textContent=`FLOWS: ${flows.length}`;
+}
+
+let lastT=0;
+function loop(t){const dt=(t-lastT)/1000;lastT=t;updatePkts(dt);draw();requestAnimationFrame(loop);}
+
+// ── CONTROLS ─────────────────────────────────
+function setAlgo(name,btn){
+  document.querySelectorAll('.algo-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');currentAlgo=name;
+  document.getElementById('hudAlgo').textContent='ALGORITHM: '+name.toUpperCase();
+  rerunSim();
+}
+function showStatus(msg,dur=2500){const el=document.getElementById('algoBar');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),dur);}
+
+function updateNetSummary(){
+  document.getElementById('ns-routers').textContent=NODES.length;
+  document.getElementById('ns-links').textContent=edges.length;
+  document.getElementById('ns-fcount').textContent=flows.length;
+  document.getElementById('ns-voip').textContent=flows.filter(f=>f.type==='voip').length;
+  document.getElementById('ns-video').textContent=flows.filter(f=>f.type==='video').length;
+  document.getElementById('ns-data').textContent=flows.filter(f=>f.type==='data').length;
+  if(NODES.length>=2)document.getElementById('ns-mf').textContent=edmondsKarp(0,NODES.length-1)+' Mbps';
+}
+
+// ── TICKER ───────────────────────────────────
+function updateTicker(){
+  const congested=edges.filter(cng);
+  const ticker=document.getElementById('tickerInner');
+  if(!congested.length){
+    ticker.innerHTML='<span class="ticker-item ticker-ok">● ALL LINKS NOMINAL</span><span class="ticker-item ticker-ok">● SYSTEM HEALTHY — NO CONGESTION DETECTED</span><span class="ticker-item ticker-ok">● ALL LINKS NOMINAL</span><span class="ticker-item ticker-ok">● SYSTEM HEALTHY — NO CONGESTION DETECTED</span>';
+    return;
+  }
+  const items=congested.map(e=>{
+    const u=Math.round(util(e)*100);
+    return `<span class="ticker-item"><span class="ticker-dot"></span>R${e.u}↔R${e.v} CONGESTED ${u}% (${e.load}/${e.bw} Mbps)</span>`;
+  });
+  // double for seamless loop
+  const all=[...items,...items].join('');
+  ticker.innerHTML=all;
+}
+
+// ── TABS ─────────────────────────────────────
+function switchTab(name,el){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tc').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  const tc=document.getElementById('tab-'+name);
+  tc.classList.add('active');
+  if(name==='compare')updateComparePanel();
+  if(name==='links')updateLinksPanel();
+  if(name==='stats')updateStatsPanel();
+  if(name==='terminal')updateTerminal();
+}
+
+function updateUI(){updateFlowsPanel();updateLinksPanel();updateStatsPanel();}
+
+// ── FLOWS PANEL ──────────────────────────────
+function updateFlowsPanel(){
+  const p=document.getElementById('tab-flows');p.innerHTML='';
+  flows.forEach(f=>{
+    const pct=f.required>0?Math.round(f.allocated/f.required*100):0;
+    const col=f.allocated>=f.required?'#00ff88':f.allocated>0?'#ffaa00':'#ff3355';
+    const ps=(f.path||[]).map(id=>'R'+id).join('→')||'—';
+    const statusLabel=f.allocated>=f.required?'ROUTED OK':f.allocated>0?'BANDWIDTH LIMITED':'NOT ROUTED';
+    const statusCls=f.allocated>=f.required?'ok':f.allocated>0?'warn':'err';
+    p.innerHTML+=`<div class="fc p${f.priority}" id="fc-${f.id}">
+      <div class="fc-head"><span class="fid">FLOW-${f.id}</span><span class="ftype ${f.type}">${f.type}</span></div>
+      <div class="fpath">R${f.src} → R${f.dst} | P${f.priority} | ${f.required} Mbps req.</div>
+      <div class="fpath" style="font-size:8px;color:var(--muted)">${ps}</div>
+      <div class="bbar"><div class="bfill" style="width:${pct}%;background:${col}"></div></div>
+      <div class="blabel"><span>${f.allocated}/${f.required} Mbps</span><span>${pct}%</span></div>
+      <span class="fstatus ${statusCls}">${statusLabel}</span>
+    </div>`;
+  });
+}
+
+// ── LINKS PANEL ──────────────────────────────
+function updateLinksPanel(){
+  const p=document.getElementById('tab-links');
+  p.innerHTML='<div class="sec" style="margin-bottom:8px">LINK UTILIZATION</div>';
+  edges.forEach(e=>{
+    const u=util(e),col=ucol(u),pct=Math.round(u*100);
+    const filled=Math.round(pct*.3),empty=30-filled;
+    const bar='█'.repeat(filled)+'░'.repeat(empty);
+    const warn=cng(e)?`<span style="color:#ff3355;margin-left:4px">⚠ CONGESTED</span>`:'';
+    p.innerHTML+=`<div class="ascii-row">
+        <span class="ascii-name">R${e.u}↔R${e.v}</span>
+        <span class="ascii-bar" style="color:${col}">${bar}</span>
+        <span class="ascii-pct" style="color:${col}">${pct}%</span>${warn}
+      </div>
+      <div class="ascii-sub">${e.load}/${e.bw} Mbps · ${e.lat}ms latency</div>`;
+  });
+}
+
+// ── COMPARE PANEL ────────────────────────────
+function updateComparePanel(){
+  const se=JSON.parse(JSON.stringify(edges));
+  const sf=JSON.parse(JSON.stringify(flows));
+  function restore(){edges=JSON.parse(JSON.stringify(se));flows=JSON.parse(JSON.stringify(sf));}
+  function resetLoads(){edges.forEach(e=>e.load=se.find(s=>s.u===e.u&&s.v===e.v)?.load||0);}
+
+  restore();
+  flows.forEach(f=>{f.path=dijkstra(f.src,f.dst);f.allocated=f.required;});
+  const dAlloc=flows.reduce((s,f)=>s+f.allocated,0),dServed=flows.filter(f=>f.allocated>0).length;
+
+  restore();resetLoads();
+  greedySchedule();
+  const gAlloc=flows.reduce((s,f)=>s+f.allocated,0),gServed=flows.filter(f=>f.allocated>0).length;
+
+  restore();
+  const mf=edmondsKarp(0,NODES.length-1);
+
+  restore();
+  dpFairAlloc(150);
+  const dpAlloc=flows.reduce((s,f)=>s+f.allocated,0),dpServed=flows.filter(f=>f.allocated>0).length;
+
+  restore();rerunSim();
+
+  const best=Math.max(dAlloc,gAlloc,dpAlloc);
+  const maxW=Math.max(dAlloc,gAlloc,dpAlloc,mf)||1;
+  const bw=v=>Math.round(v/maxW*100);
+  const bc=v=>v===best?'cmp-best':'';
+
+  document.getElementById('tab-compare').innerHTML=`
+    <div class="sec" style="margin-bottom:8px">ALGORITHM COMPARISON</div>
+    <table class="cmp-table">
+      <thead><tr><th>Algorithm</th><th>Alloc (Mbps)</th><th>Flows</th><th>Complexity</th></tr></thead>
+      <tbody>
+        <tr><td style="color:var(--accent)">Dijkstra</td><td><div class="${bc(dAlloc)}">${dAlloc}</div><div class="winner-bar" style="width:${bw(dAlloc)}%;background:#00d4ff;opacity:.5"></div></td><td>${dServed}/${flows.length}</td><td style="color:var(--muted)">O((V+E)logV)</td></tr>
+        <tr><td style="color:var(--accent)">Greedy</td><td><div class="${bc(gAlloc)}">${gAlloc}</div><div class="winner-bar" style="width:${bw(gAlloc)}%;background:#00ff88;opacity:.5"></div></td><td>${gServed}/${flows.length}</td><td style="color:var(--muted)">O(F log F)</td></tr>
+        <tr><td style="color:var(--accent)">Max Flow</td><td><div style="color:var(--warn)">${mf} <span style="color:var(--muted);font-size:7px">(upper bound)</span></div><div class="winner-bar" style="width:${bw(mf)}%;background:#ffaa00;opacity:.5"></div></td><td>—</td><td style="color:var(--muted)">O(V·E²)</td></tr>
+        <tr><td style="color:var(--accent)">DP Alloc</td><td><div class="${bc(dpAlloc)}">${dpAlloc}</div><div class="winner-bar" style="width:${bw(dpAlloc)}%;background:#ff3355;opacity:.5"></div></td><td>${dpServed}/${flows.length}</td><td style="color:var(--muted)">O(F·W)</td></tr>
+      </tbody>
+    </table>
+    <div class="obs-box">
+      <div><span>Dijkstra</span> — shortest paths ignoring live congestion. Allocates full BW.</div>
+      <div><span>Greedy</span> — serves P1→P2→P3 in order. Fast O(F log F), may starve low-priority flows.</div>
+      <div><span>Max Flow</span> — ${mf} Mbps is the theoretical max R0↔R${NODES.length-1}.</div>
+      <div><span>DP Alloc</span> — optimal fairness within 150 Mbps budget. Some flows may be deferred.</div>
+      <div><span>Backtracking</span> — guarantees min-BW per path; useful under heavy congestion.</div>
+    </div>
+    <div style="margin-top:8px;font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--muted)">
+      V=${NODES.length} · E=${edges.length} · F=${flows.length} · W=150 Mbps budget
+    </div>`;
+}
+
+// ── STATS PANEL ──────────────────────────────
+function updateStatsPanel(){
+  const p=document.getElementById('tab-stats');
+  const tReq=flows.reduce((s,f)=>s+f.required,0);
+  const tAlloc=flows.reduce((s,f)=>s+f.allocated,0);
+  const congCt=edges.filter(cng).length;
+  const avgU=edges.length?edges.reduce((s,e)=>s+util(e),0)/edges.length:0;
+  const mf=NODES.length>=2?edmondsKarp(0,NODES.length-1):0;
+  p.innerHTML=`
+    <div class="sgrid">
+      <div class="sbox"><div class="sval">${flows.length}</div><div class="slabel">TOTAL FLOWS</div></div>
+      <div class="sbox"><div class="sval" style="color:${congCt>3?'#ff3355':'#ffaa00'}">${congCt}</div><div class="slabel">CONGESTED</div></div>
+      <div class="sbox"><div class="sval">${Math.round(avgU*100)}%</div><div class="slabel">AVG UTIL</div></div>
+      <div class="sbox"><div class="sval" style="color:#00ff88">${mf}</div><div class="slabel">MAX FLOW</div></div>
+    </div>
+    <div class="sec" style="margin-bottom:8px">TIME COMPLEXITY</div>
+    <div style="font-family:'Share Tech Mono',monospace;font-size:9px;line-height:2.1">
+      <div style="display:flex;justify-content:space-between"><span style="color:var(--accent)">Dijkstra</span><span>O((V+E) log V)</span></div>
+      <div style="display:flex;justify-content:space-between"><span style="color:var(--accent)">Greedy</span><span>O(F log F)</span></div>
+      <div style="display:flex;justify-content:space-between"><span style="color:var(--accent)">Edmonds-Karp</span><span>O(V · E²)</span></div>
+      <div style="display:flex;justify-content:space-between"><span style="color:var(--accent)">DP Knapsack</span><span>O(F · W)</span></div>
+      <div style="display:flex;justify-content:space-between"><span style="color:var(--accent)">Backtracking</span><span>O(V!) pruned</span></div>
+    </div>
+    <div class="sec" style="margin-top:10px;margin-bottom:8px">TRAFFIC BREAKDOWN</div>
+    <div style="font-family:'Share Tech Mono',monospace;font-size:9px;line-height:2.1">
+      <div style="display:flex;justify-content:space-between"><span style="color:#ff3355">VoIP (P1)</span><span>${flows.filter(f=>f.type==='voip').length} flows</span></div>
+      <div style="display:flex;justify-content:space-between"><span style="color:#ffaa00">Video (P2)</span><span>${flows.filter(f=>f.type==='video').length} flows</span></div>
+      <div style="display:flex;justify-content:space-between"><span style="color:#3a6080">Data (P3)</span><span>${flows.filter(f=>f.type==='data').length} flows</span></div>
+    </div>
+    <div class="sec" style="margin-top:10px;margin-bottom:8px">BANDWIDTH</div>
+    <div style="font-family:'Share Tech Mono',monospace;font-size:9px;line-height:2.1">
+      <div style="display:flex;justify-content:space-between"><span>Requested</span><span style="color:var(--accent)">${tReq} Mbps</span></div>
+      <div style="display:flex;justify-content:space-between"><span>Allocated</span><span style="color:#00ff88">${tAlloc} Mbps</span></div>
+      <div style="display:flex;justify-content:space-between"><span>Efficiency</span><span style="color:#ffaa00">${tReq>0?Math.round(tAlloc/tReq*100):0}%</span></div>
+    </div>`;
+}
+
+// ── TERMINAL PANEL ───────────────────────────
+function updateTerminal(){
+  const panel=document.getElementById('tab-terminal');
+  const congLinks=edges.filter(cng);
+  const mf=NODES.length>=2?edmondsKarp(0,NODES.length-1):0;
+  const tReq=flows.reduce((s,f)=>s+f.required,0);
+  const tAlloc=flows.reduce((s,f)=>s+f.allocated,0);
+
+  function line(cls,txt){return`<div class="term-line"><span class="${cls}">${txt}</span></div>`;}
+  function sep(){return line('t-sep','─'.repeat(52));}
+
+  let html=`<div class="term-wrap">
+    <div class="term-header">
+      <div class="term-dot" style="background:#ff3355"></div>
+      <div class="term-dot" style="background:#ffaa00"></div>
+      <div class="term-dot" style="background:#00ff88"></div>
+      <span class="term-title">TERMINAL OUTPUT — C++ SIMULATION</span>
+    </div>
+    <div class="term-body">`;
+
+  html+=line('t-prompt','$ ./network_sim');
+  html+=line('t-out','╔══════════════════════════════════════════════════╗');
+  html+=line('t-out','║  Internet Backbone Traffic Management System     ║');
+
+  html+=line('t-out','╚══════════════════════════════════════════════════╝');
+  html+=line('t-muted','');
+  html+=line('t-ok','[INFO] Default network loaded.');
+  html+=sep();
+  html+=line('t-out',`  Routers      : ${NODES.length}`);
+  html+=line('t-out',`  Links        : ${edges.length} (bidirectional)`);
+  html+=line('t-out',`  Traffic Flows: ${flows.length}`);
+  html+=line('t-out',`  VoIP (P1)    : ${flows.filter(f=>f.type==='voip').length}  |  Video (P2): ${flows.filter(f=>f.type==='video').length}  |  Data (P3): ${flows.filter(f=>f.type==='data').length}`);
+  html+=sep();
+  html+=line('t-out',`  [1] Running ${currentAlgo.toUpperCase()} Algorithm...`);
+  html+=line('t-muted','');
+
+  flows.forEach(f=>{
+    const ps=(f.path||[]).map(id=>'R'+id).join(' -> ')||'NO PATH';
+    const typeTag=f.type==='voip'?'VoIP ':f.type==='video'?'Video':'Data ';
+    const priLabel=f.priority===1?'HIGH  ':f.priority===2?'MEDIUM':'LOW   ';
+    html+=line('t-out',`  Flow ${String(f.id).padStart(2)} [${typeTag}] Priority: ${priLabel} | R${f.src} -> R${f.dst}`);
+    html+=line('t-out',`  Path     : ${ps}`);
+    html+=line('t-out',`  Required : ${f.required} Mbps | Allocated: ${f.allocated} Mbps`);
+    if(f.allocated<f.required&&f.allocated>0)html+=line('t-warn','  [WARNING] Bandwidth limited by congestion');
+    if(f.allocated===0&&f.path&&f.path.length===0)html+=line('t-err','  [ERROR] No valid path found');
+    html+=line('t-ok',`  Status   : ${f.allocated>0?'Routed Successfully':'FAILED'}`);
+    html+=sep();
+  });
+
+  html+=line('t-muted','');
+  html+=line('t-out','  [2] Congestion Report:');
+  html+=sep();
+  if(!congLinks.length){
+    html+=line('t-ok','  All links within normal capacity.');
+  } else {
+    congLinks.forEach(e=>{
+      const pct=Math.round(util(e)*100);
+      const bar='#'.repeat(Math.round(pct*.3)).padEnd(30,'.');
+      html+=line('t-warn',`  R${e.u} &lt;-&gt; R${e.v}  [${bar}] ${pct}%  ${e.load}/${e.bw} Mbps  [WARNING] CONGESTED`);
+    });
+  }
+  html+=sep();
+  html+=line('t-out',`  [3] Max Flow (R0 -> R${NODES.length-1}): <span class="t-ok">${mf} Mbps</span>`);
+  html+=sep();
+  html+=line('t-out',`  Total BW Requested : ${tReq} Mbps`);
+  html+=line('t-out',`  Total BW Allocated : <span class="t-ok">${tAlloc} Mbps</span>`);
+  html+=line('t-out',`  Network Efficiency : <span class="t-ok">${tReq?Math.round(tAlloc/tReq*100):0}%</span>`);
+  html+=sep();
+  html+=line('t-ok','  Simulation complete.');
+  html+=line('t-muted','');
+  html+=line('t-prompt','$ _');
+
+  html+='</div></div>';
+  panel.innerHTML=html;
+  // scroll to bottom
+  const tb=panel.querySelector('.term-body');
+  if(tb)setTimeout(()=>tb.scrollTop=tb.scrollHeight,50);
+}
+
+// ── LOG ──────────────────────────────────────
+function addLog(msg,type='info'){
+  const now=new Date();
+  const t=`${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}:${now.getSeconds().toString().padStart(2,'0')}`;
+  logEntries.push({t,msg,type});if(logEntries.length>120)logEntries.shift();
+  const b=document.getElementById('logBox');
+  b.innerHTML=logEntries.map(e=>`<div class="le"><span class="lt">${e.t}</span><span class="l${e.type}">${e.msg}</span></div>`).join('');
+  b.scrollTop=b.scrollHeight;
+}
+
+// ── CUSTOM NETWORK MODAL ─────────────────────
+let cLinks=[],cFlows=[];
+function openCustomModal(){cLinks=[];cFlows=[];document.getElementById('customLinkList').innerHTML='';document.getElementById('customFlowList').innerHTML='';document.getElementById('customModal').classList.add('open');}
+function closeModal(){document.getElementById('customModal').classList.remove('open');}
+function addCustomLink(){
+  const V=parseInt(document.getElementById('m-routers').value)||6;
+  const u=parseInt(document.getElementById('m-from').value),v=parseInt(document.getElementById('m-to').value);
+  const bw=parseInt(document.getElementById('m-bw').value)||100,lat=parseInt(document.getElementById('m-lat').value)||5;
+  if(u===v||u<0||v<0||u>=V||v>=V){alert('Invalid router IDs');return;}
+  cLinks.push([u,v,bw,lat]);
+  document.getElementById('customLinkList').innerHTML+=`<div class="litem">R${u} ↔ R${v}<span>${bw} Mbps · ${lat}ms</span></div>`;
+}
+function addCustomFlow(){
+  const V=parseInt(document.getElementById('m-routers').value)||6;
+  const src=parseInt(document.getElementById('m-fsrc').value),dst=parseInt(document.getElementById('m-fdst').value);
+  const req=parseInt(document.getElementById('m-freq').value)||30,pri=parseInt(document.getElementById('m-fpri').value);
+  if(src===dst||src<0||dst<0||src>=V||dst>=V){alert('Invalid router IDs');return;}
+  const typeMap={1:'voip',2:'video',3:'data'};
+  cFlows.push({src,dst,required:req,priority:pri,type:typeMap[pri]});
+  document.getElementById('customFlowList').innerHTML+=`<div style="font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);padding:3px 0">R${src}→R${dst} | ${typeMap[pri]} | ${req} Mbps | P${pri}</div>`;
+}
+function applyCustomNetwork(){
+  if(!cLinks.length){alert('Add at least one link first.');return;}
+  if(!cFlows.length){alert('Add at least one traffic flow.');return;}
+  const V=parseInt(document.getElementById('m-routers').value)||6;
+  NODES=Array.from({length:V},(_,i)=>{
+    const angle=(2*Math.PI*i/V)-Math.PI/2;
+    return{id:i,name:`R${i}`,x:.5+.36*Math.cos(angle),y:.5+.36*Math.sin(angle),role:i===0||i===V-1?'gw':'core'};
+  });
+  initEdges(.3,cLinks);initFlows(cFlows);
+  closeModal();
+  addLog(`[INFO] Custom network: ${V} routers, ${cLinks.length} links, ${cFlows.length} flows`,'ok');
+  updateTicker();updateNetSummary();rerunSim();
+}
+
+// ── CPP DOWNLOAD ─────────────────────────────
+function downloadCpp(){
+  fetch('network_sim.cpp')
+    .then(r=>{if(!r.ok)throw new Error();return r.text();})
+    .then(txt=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download='network_sim.cpp';a.click();addLog('[INFO] network_sim.cpp downloaded','ok');})
+    .catch(()=>addLog('[WARNING] Place network_sim.cpp in same folder as index.html to download it','warn'));
+}
+
+// ── BOOT ─────────────────────────────────────
+window.addEventListener('resize',resize);
+resize();
+initEdges(.5);initFlows(DEF_FLOWS);
+addLog('[INFO] System ready — 8 routers, 11 links, 6 flows','info');
+addLog('[INFO] Open index.html in a browser (not terminal) to see visuals','info');
+updateNetSummary();updateTicker();updateTerminal();rerunSim();
+requestAnimationFrame(t=>{lastT=t;loop(t);});
+setInterval(()=>{
+  updateTicker();
+  if(document.getElementById('tab-links').classList.contains('active'))updateLinksPanel();
+  if(document.getElementById('tab-stats').classList.contains('active'))updateStatsPanel();
+},1500);
+</script>
+</body>
+</html>
