@@ -1,29 +1,3 @@
-/*
- * ╔══════════════════════════════════════════════════════╗
- * ║   Internet Backbone Congestion & Traffic Management  ║
- * ║   Design & Analysis of Algorithms — Lab Project      ║
- * ║   Subject Code : 24B15CS221                          ║
- * ║   Institute    : JIIT, Noida                         ║
- * ║   Batch        : B7 | 2nd Year Even Sem 2026         ║
- * ╠══════════════════════════════════════════════════════╣
- * ║   Team Members :                                     ║
- * ║     Mradul Kataria   — 2401030299                    ║
- * ║     Shreyas Mishra   — 2401030313                    ║
- * ║     Durlabh Thareja  — 2401030305                    ║
- * ║   Submitted To : Dr. Aastha Maheshwari               ║
- * ╠══════════════════════════════════════════════════════╣
- * ║   Algorithms Implemented:                            ║
- * ║     1. Dijkstra       — Shortest Path Routing        ║
- * ║     2. Greedy         — Priority Traffic Scheduling  ║
- * ║     3. Edmonds-Karp   — Max Flow / BW Management     ║
- * ║     4. DP (Knapsack)  — Fair Bandwidth Allocation    ║
- * ║     5. Backtracking   — Constrained Route Discovery  ║
- * ╠══════════════════════════════════════════════════════╣
- * ║   Compile : g++ -O2 -std=c++17 -o sim network_sim.cpp║
- * ║   Run     : ./sim                                    ║
- * ╚══════════════════════════════════════════════════════╝
- */
-
 #include <iostream>
 #include <vector>
 #include <queue>
@@ -37,10 +11,6 @@
 #include <set>
 
 using namespace std;
-
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-//  CONSTANTS & HELPERS
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 const int INF = INT_MAX;
 
@@ -61,15 +31,12 @@ void printSubHeader(const string& title) {
     printLine('-');
 }
 
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 //  DATA STRUCTURES
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 struct Link {
     int to;
-    int bw;        // capacity in Mbps
+    int bw;        // capacity
     int latency;   // ms
-    int load;      // current usage in Mbps
+    int load;      // current usage
 
     bool congested() const { return load > bw * 0.8; }
     double util()    const { return (double)load / bw; }
@@ -77,9 +44,9 @@ struct Link {
 
 struct TrafficFlow {
     int id, src, dst;
-    int required;    // Mbps requested
-    int allocated;   // Mbps actually given
-    int priority;    // 1 = highest, 3 = lowest
+    int required;
+    int allocated;
+    int priority;
     string type;     // voip / video / data
     vector<int> path;
 
@@ -95,12 +62,9 @@ struct TrafficFlow {
     }
 };
 
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 //  NETWORK CLASS
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 class Network {
-    int V;                          // number of routers
+    int V;                          // routers
     vector<vector<Link>> adj;       // adjacency list
     vector<TrafficFlow> flows;
     vector<vector<int>> cap;        // capacity matrix for max-flow
@@ -111,7 +75,7 @@ class Network {
     void saveState()    { savedAdj = adj; }
     void restoreState() { adj = savedAdj; }
 
-    // ── path to string helper ──
+    // path to string helper
     string pathStr(const vector<int>& p) const {
         if (p.empty()) return "NO PATH";
         string s;
@@ -123,12 +87,12 @@ class Network {
     }
 
 public:
-    // ── Constructor ──────────────────────────────────
+    // Constructor
     Network(int v) : V(v), adj(v), cap(v, vector<int>(v, 0)) {}
 
     int size() const { return V; }
 
-    // ── Add undirected link ───────────────────────────
+    // Add undirected link
     void addLink(int u, int v, int bw, int lat) {
         adj[u].push_back({v, bw, lat, 0});
         adj[v].push_back({u, bw, lat, 0});
@@ -136,12 +100,12 @@ public:
         cap[v][u] += bw;
     }
 
-    // ── Add traffic flow ──────────────────────────────
+    // Add traffic flow
     void addFlow(int src, int dst, int req, int pri, const string& type) {
         flows.push_back({(int)flows.size(), src, dst, req, 0, pri, type, {}});
     }
 
-    // ── Random traffic generator ──────────────────────
+    // Random traffic generator
     void generateRandomTraffic(int count) {
         const string types[] = {"voip", "video", "data"};
         const int    pris[]  = {1, 2, 3};
@@ -159,7 +123,7 @@ public:
         }
     }
 
-    // ── Print network summary ─────────────────────────
+    // Print network summary
     void printSummary() const {
         printSubHeader("NETWORK SUMMARY");
         cout << "  Routers      : " << V << "\n";
@@ -179,7 +143,7 @@ public:
         printLine();
     }
 
-    // ── Show time complexity ──────────────────────────
+    // Show time complexity
     void showComplexity() const {
         printSubHeader("TIME COMPLEXITY ANALYSIS");
         cout << "  Algorithm       Complexity       Space\n";
@@ -193,9 +157,8 @@ public:
         printLine();
     }
 
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    //  ALGORITHM 1 — DIJKSTRA  O((V+E) log V)
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  ALGORITHMS
+
     vector<int> dijkstra(int src, int dst, bool verbose = false) {
         vector<int> dist(V, INF), prev(V, -1);
         priority_queue<pair<int,int>, vector<pair<int,int>>, greater<>> pq;
@@ -252,9 +215,6 @@ public:
         }
     }
 
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    //  ALGORITHM 2 — GREEDY PRIORITY SCHEDULING  O(F log F)
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     void greedySchedule(bool verbose = true) {
         if (verbose)
             printSubHeader("ALGORITHM 2 — GREEDY (Priority Scheduling)");
@@ -306,9 +266,6 @@ public:
         }
     }
 
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    //  ALGORITHM 3 — EDMONDS-KARP MAX FLOW  O(V * E^2)
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     int edmondsKarp(int s, int t) {
         vector<vector<int>> res = cap;
         int maxFlow = 0;
@@ -378,9 +335,6 @@ public:
         printLine();
     }
 
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    //  ALGORITHM 4 — DP FAIR ALLOCATION  O(F * W)
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     void dpFairAllocation(int W = 150) {
         printSubHeader("ALGORITHM 4 — DP KNAPSACK (Fair Bandwidth Allocation)");
         cout << "  [INFO] Total link capacity budget: " << W << " Mbps\n\n";
@@ -389,7 +343,7 @@ public:
         vector<int> req(F), val(F);
         for (int i = 0; i < F; i++) {
             req[i] = flows[i].required;
-            // higher priority → higher value for knapsack
+            // higher priority = higher value for knapsack
             val[i] = (4 - flows[i].priority) * 20 + flows[i].required;
         }
 
@@ -436,9 +390,6 @@ public:
         printLine();
     }
 
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    //  ALGORITHM 5 — BACKTRACKING  O(V!) pruned
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     bool backtrack(int cur, int dst, int minBW,
                    vector<bool>& vis, vector<int>& path, int depth = 0) {
         if (cur == dst) return true;
@@ -484,9 +435,7 @@ public:
         }
     }
 
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     //  CONGESTION DETECTION
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     void detectCongestion() {
         printSubHeader("CONGESTION ANALYSIS");
         bool any = false;
@@ -514,13 +463,11 @@ public:
         printLine();
     }
 
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     //  ALGORITHM COMPARISON
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     void compareAlgorithms() {
         printSubHeader("ALGORITHM COMPARISON");
 
-        // --- Greedy run ---
+        // Greedy run
         saveState();
         for (auto& f : flows) { f.allocated = 0; f.path.clear(); }
         // reset loads
@@ -530,7 +477,7 @@ public:
         for (auto& f : flows) { greedyTotal += f.allocated; if (f.allocated>0) greedyFlows++; }
         restoreState();
 
-        // --- Dijkstra run ---
+        // Dijkstra run
         for (auto& f : flows) {
             f.path = dijkstra(f.src, f.dst);
             f.allocated = f.path.empty() ? 0 : f.required;
@@ -538,10 +485,10 @@ public:
         int dijkTotal = 0, dijkFlows = 0;
         for (auto& f : flows) { dijkTotal += f.allocated; if (f.allocated>0) dijkFlows++; }
 
-        // --- Max flow ---
+        // Max flow
         int mf = edmondsKarp(0, V-1);
 
-        // --- DP ---
+        // DP
         for (auto& f : flows) { f.allocated = 0; f.path.clear(); }
         for (auto& ls : adj) for (auto& lk : ls) lk.load = 0;
         // quick DP without print
@@ -593,9 +540,7 @@ public:
         printLine();
     }
 
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     //  INTERACTIVE LINK BUILDER
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     void inputLinks() {
         int e;
         cout << "  Enter number of links to add: ";
@@ -635,10 +580,7 @@ public:
     }
 };
 
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 //  DEFAULT NETWORK BUILDER
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 Network buildDefaultNetwork() {
     Network net(8);
     // backbone topology — 8 routers, 11 links
@@ -663,19 +605,13 @@ Network buildDefaultNetwork() {
     return net;
 }
 
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-//  MAIN — INTERACTIVE MENU
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
+//  MAIN MENU
 int main() {
     srand((unsigned)time(nullptr));
 
     printHeader("INTERNET BACKBONE TRAFFIC MANAGEMENT");
-    cout << "\n  JIIT | DAA Lab 24B15CS221 | Batch B7 | 2026\n";
-    cout << "  Team: Mradul Kataria | Shreyas Mishra | Durlabh Thareja\n";
-    cout << "  Guide: Dr. Aastha Maheshwari\n\n";
 
-    // ── Network Setup ──────────────────────────────────
+    // Network Setup
     int setupChoice;
     cout << "  Select Network Setup:\n";
     cout << "    1. Use Default Network (8 routers, 11 links, 6 flows)\n";
@@ -711,7 +647,6 @@ int main() {
 
     net.printSummary();
 
-    // ── Main Menu ──────────────────────────────────────
     int choice;
     do {
         cout << "\n";
